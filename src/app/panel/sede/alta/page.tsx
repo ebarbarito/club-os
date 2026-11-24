@@ -20,11 +20,20 @@ export default async function SedePage() {
       .eq('id', profile.tenantId)
       .single(),
     // El equipo que puede asistir un alta (no la propia cuenta de la tablet).
-    admin.from('profiles').select('name, role').eq('tenant_id', profile.tenantId).neq('role', 'sede').order('name'),
+    admin
+      .from('profiles')
+      .select('name, role')
+      .eq('tenant_id', profile.tenantId)
+      .neq('role', 'sede')
+      .eq('asiste_altas', true)
+      .order('name'),
   ]);
   if (!tenant) return null;
 
-  const nombres = Array.from(new Set<string>((equipo ?? []).map((p) => String(p.name ?? '').trim()).filter((n) => n !== '')));
+  // Nombres con mayúscula inicial ("maximiliano" → "Maximiliano").
+  const nombres = Array.from(
+    new Set<string>((equipo ?? []).map((p) => conMayuscula(String(p.name ?? ''))).filter((n) => n !== '')),
+  ).sort((a, b) => a.localeCompare(b, 'es'));
   const clinicann = TRAMITES_REPROCANN.find((t) => t.value === 'acompanado');
 
   return (
@@ -38,4 +47,12 @@ export default async function SedePage() {
       contactoClinicann={parseDatosMensajes(tenant.datos_mensajes).contacto_clinicann ?? null}
     />
   );
+}
+
+function conMayuscula(nombre: string): string {
+  return nombre
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w ? w.charAt(0).toLocaleUpperCase('es') + w.slice(1) : w))
+    .join(' ');
 }
