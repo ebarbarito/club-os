@@ -125,3 +125,20 @@ export async function voidDispensa(dispensaId: string, reason: string) {
   revalidatePath('/panel/asientos');
   return {};
 }
+
+// Eliminar un pedido a mano desde el panel: queda cancelado (no se borra,
+// así queda el registro) y desaparece de la lista. Lo pedido vuelve a estar
+// disponible. No se puede con un pedido ya entregado.
+export async function eliminarPedido(orderId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status: 'cancelado' })
+    .eq('id', orderId)
+    .not('status', 'in', '(entregado,cancelado)')
+    .select('id');
+  if (error) return { error: error.message };
+  if (!data || data.length === 0) return { error: 'El pedido ya estaba entregado o eliminado' };
+  revalidatePath('/panel/dispensas');
+  return {};
+}

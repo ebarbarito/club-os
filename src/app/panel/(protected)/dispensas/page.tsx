@@ -8,6 +8,7 @@ import { vencerReservas } from '@/lib/pedidos/disponibilidad';
 import { accionPendientePedido, ESTADOS_QUE_VENCEN, horasRestantes } from '@/lib/pedidos/reglas';
 import { RegisterDispensaForm, type ItemRow } from './register-dispensa-form';
 import { AdvanceButton } from './advance-button';
+import { EliminarPedidoButton } from './eliminar-pedido-button';
 import { DispensaRow } from './dispensa-row';
 
 type ItemPedido = {
@@ -49,6 +50,8 @@ export default async function DispensaPage({
       supabase
         .from('orders')
         .select('*, member:members(name, dni), items:order_items(grams, strain_id, strain:strains(name, price_per_gram))')
+        // Los vencidos y los eliminados (cancelados) no se muestran.
+        .neq('status', 'cancelado')
         .order('created_at', { ascending: false }),
       supabase
         .from('dispensas')
@@ -205,6 +208,7 @@ export default async function DispensaPage({
                       )}
                     </td>
                     <td className="px-4 py-2.5 text-right">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
                       {next === 'entregado' ? (
                         // Al entregar se registra la dispensa: socio y artículos del pedido ya
                         // cargados, solo falta elegir cómo paga. Al guardarla, el pedido pasa a Entregado.
@@ -241,6 +245,10 @@ export default async function DispensaPage({
                           />
                         )
                       )}
+                      {o.status !== 'entregado' && (
+                        <EliminarPedidoButton orderId={o.id} socio={member?.name ?? 'este socio'} />
+                      )}
+                      </div>
                     </td>
                   </tr>
                 );
