@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useAtras, useGuardiaSalida } from '../use-atras';
 import { ImageCarousel } from '@/components/public/image-carousel';
+import { FichaIlustrativa } from '@/components/ficha-ilustrativa';
+import { FotoEnPreparacion } from '@/components/foto-en-preparacion';
 import { PASO_GRAMOS, TOPE_GRAMOS_PEDIDO, VIGENCIA_RESERVA_HORAS } from '@/lib/pedidos/reglas';
 import { confirmarPedido, crearClaveTablet, identificarSocio, pedirClaveTablet } from './actions';
 
@@ -83,6 +85,8 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [seccion, setSeccion] = useState<'geneticas' | 'accesorios'>('geneticas');
+  const [busqueda, setBusqueda] = useState('');
+  const [abierto, setAbierto] = useState<string | null>(null); // accesorio con la foto desplegada
   const [carrito, setCarrito] = useState<Record<string, number>>({});
   const [nota, setNota] = useState('');
   const ultimoToque = useRef(Date.now());
@@ -184,8 +188,11 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
   const total = lineas.reduce((acc, l) => acc + l.art.precio * l.cantidad, 0);
   const cantidadArticulos = lineas.length;
   // Primero lo disponible, después lo sin stock (alfabético dentro de cada grupo).
+  // Buscador por nombre (sin importar mayúsculas ni acentos).
+  const termino = sinAcentos(busqueda.trim());
   const visibles = catalogo
     .filter((a) => (seccion === 'geneticas' ? a.esGenetica : !a.esGenetica))
+    .filter((a) => !termino || sinAcentos(a.nombre).includes(termino))
     .sort((a, b) => Number(b.disponible) - Number(a.disponible) || a.nombre.localeCompare(b.nombre, 'es'));
 
   const gramosGeneticas = lineas.filter((l) => l.art.esGenetica).reduce((acc, l) => acc + l.cantidad, 0);
@@ -464,6 +471,8 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
                   type="button"
                   onClick={() => {
                     setSeccion(s);
+                    setBusqueda('');
+                    setAbierto(null);
                     window.scrollTo({ top: 0 });
                   }}
                   className={`rounded-xl px-5 py-2.5 text-lg font-bold ${seccion === s ? 'bg-accent text-white' : 'text-text-soft'}`}
@@ -496,8 +505,51 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
             </button>
           </div>
         </div>
+        <div className="relative mt-3">
+          <svg
+            viewBox="0 0 24 24"
+            className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-text-mute"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+          </svg>
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder={seccion === 'geneticas' ? 'Buscar genética por nombre' : 'Buscar accesorio por nombre'}
+            autoComplete="off"
+            className="w-full rounded-2xl border-2 border-line-2 bg-surface py-3 pl-12 pr-12 text-lg outline-none focus:border-accent"
+          />
+          {busqueda && (
+            <button
+              type="button"
+              onClick={() => setBusqueda('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 text-2xl text-text-mute"
+              aria-label="Borrar búsqueda"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
 
+      {seccion === 'accesorios' ? (
+        <ListaAccesorios
+          articulos={visibles}
+          carrito={carrito}
+          abierto={abierto}
+          onAbrir={(id) => setAbierto((actual) => (actual === id ? null : id))}
+          sumar={sumar}
+          restar={restar}
+          puedeSumar={puedeSumar}
+          busqueda={busqueda}
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {visibles.map((a) => {
           const cant = carrito[a.id] ?? 0;
@@ -508,7 +560,11 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
               className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-surface ${cant > 0 ? 'border-accent' : 'border-line'} ${a.disponible ? '' : 'opacity-50'}`}
             >
               <div className="px-3 pt-3">
-                <ImageCarousel images={a.imagenes} alt={a.nombre} esGenetica={a.esGenetica} />
+                {a.esGenetica && a.imagenes.length === 0 ? (
+                  <FichaIlustrativa nombre={a.nombre} tipo={a.tipo} className="mb-3" />
+                ) : (
+                  <ImageCarousel images={a.imagenes} alt={a.nombre} esGenetica={a.esGenetica} />
+                )}
               </div>
               <div className="flex flex-1 flex-col px-4 pb-4">
                 <p className="text-lg font-bold text-text leading-tight">{a.nombre}</p>
@@ -551,8 +607,13 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
             </div>
           );
         })}
-        {visibles.length === 0 && <p className="text-text-soft">Por ahora no hay artículos disponibles en esta sección.</p>}
+        {visibles.length === 0 && (
+          <p className="text-text-soft">
+            {busqueda ? `No hay genéticas que coincidan con "${busqueda}".` : 'Por ahora no hay artículos disponibles en esta sección.'}
+          </p>
+        )}
       </div>
+      )}
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur px-5 py-4">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
@@ -594,6 +655,111 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function sinAcentos(t: string): string {
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// Accesorios en lista (son muchos): renglón con miniatura, nombre, precio y
+// − / +. Tocando la miniatura o el nombre se despliega la foto grande.
+function ListaAccesorios({
+  articulos,
+  carrito,
+  abierto,
+  onAbrir,
+  sumar,
+  restar,
+  puedeSumar,
+  busqueda,
+}: {
+  articulos: ArticuloCatalogo[];
+  carrito: Record<string, number>;
+  abierto: string | null;
+  onAbrir: (id: string) => void;
+  sumar: (a: ArticuloCatalogo) => void;
+  restar: (a: ArticuloCatalogo) => void;
+  puedeSumar: (a: ArticuloCatalogo) => boolean;
+  busqueda: string;
+}) {
+  if (articulos.length === 0) {
+    return (
+      <p className="text-text-soft">
+        {busqueda ? `No hay accesorios que coincidan con "${busqueda}".` : 'Por ahora no hay artículos disponibles en esta sección.'}
+      </p>
+    );
+  }
+  return (
+    <div className="overflow-hidden rounded-2xl border-2 border-line bg-surface">
+      {articulos.map((a, i) => {
+        const cant = carrito[a.id] ?? 0;
+        const desplegado = abierto === a.id;
+        return (
+          <div key={a.id} className={`${i > 0 ? 'border-t border-line' : ''} ${cant > 0 ? 'bg-accent/5' : ''}`}>
+            <div className="flex items-center gap-3 px-3 py-3">
+              <button
+                type="button"
+                onClick={() => onAbrir(a.id)}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                aria-expanded={desplegado}
+                aria-label={`${desplegado ? 'Ocultar' : 'Ver'} foto de ${a.nombre}`}
+              >
+                <span className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-line bg-surface-2">
+                  {a.imagenes[0] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={a.imagenes[0]} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <FotoEnPreparacion className="h-full w-full [&>span]:hidden [&>svg]:h-7 [&>svg]:w-7" esGenetica={false} />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-lg font-bold leading-tight text-text">{a.nombre}</span>
+                  <span className="block text-text-soft">{pesos(a.precio)}</span>
+                  <span className="block text-xs font-semibold text-accent">{desplegado ? 'Ocultar foto ▲' : 'Ver foto ▼'}</span>
+                </span>
+              </button>
+              {!a.disponible ? (
+                <span className="font-semibold text-text-mute">Sin stock</span>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => restar(a)}
+                    disabled={cant <= 0}
+                    className="h-12 w-12 rounded-xl border-2 border-line-2 text-2xl font-bold disabled:opacity-40"
+                    aria-label="Restar 1"
+                  >
+                    −
+                  </button>
+                  <span className="w-12 text-center text-lg font-bold tabular-nums">{cant} u.</span>
+                  <button
+                    type="button"
+                    onClick={() => sumar(a)}
+                    disabled={!puedeSumar(a)}
+                    className="h-12 w-12 rounded-xl border-2 border-accent text-2xl font-bold text-accent disabled:opacity-40"
+                    aria-label="Sumar 1"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+            </div>
+            {desplegado && (
+              <div className="px-3 pb-4">
+                <div className="mx-auto max-w-sm">
+                  {a.imagenes.length > 0 ? (
+                    <ImageCarousel images={a.imagenes} alt={a.nombre} esGenetica={false} />
+                  ) : (
+                    <FotoEnPreparacion className="aspect-[4/3] w-full rounded-xl" esGenetica={false} />
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
