@@ -8,7 +8,9 @@ export type CatalogItem = {
   type: string;
   thc: number | null;
   cbd: number | null;
+  // Genéticas: precio de 5 g. Accesorios: precio por unidad.
   price_per_gram: number;
+  esGenetica: boolean;
   available: boolean;
   // Máximo para reservar (≤ 40 g; no se muestra, guía la cantidad).
   maxGrams: number;
@@ -33,16 +35,17 @@ export async function getCatalog(tenantId: string): Promise<CatalogItem[]> {
   const { data } = await admin
     .from('strains')
     .select(
-      'id, name, type, thc, cbd, price_per_gram, status, cross_info, composition, aroma, effects, description, images',
+      'id, name, type, item_type, thc, cbd, price_per_gram, status, cross_info, composition, aroma, effects, description, images',
     )
     .eq('tenant_id', tenantId)
-    .eq('item_type', 'genetica')
+    .in('item_type', ['genetica', 'accesorio'])
     .in('status', ['activa', 'sin_stock'])
     .order('name');
 
   const items: CatalogItem[] = (data ?? []).map((s) => {
     // Disponible = 70% de dispensa + general (mínimo 20 g), menos lo ya pedido.
     const tope = topes.get(s.id)?.tope ?? 0;
+    const esGenetica = s.item_type === 'genetica';
     return {
       id: s.id,
       name: s.name,
@@ -50,8 +53,9 @@ export async function getCatalog(tenantId: string): Promise<CatalogItem[]> {
       thc: s.thc,
       cbd: s.cbd,
       price_per_gram: s.price_per_gram,
+      esGenetica,
       available: tope > 0,
-      maxGrams: Math.min(tope, TOPE_GRAMOS_PEDIDO),
+      maxGrams: esGenetica ? Math.min(tope, TOPE_GRAMOS_PEDIDO) : tope,
       crossInfo: s.cross_info,
       composition: s.composition,
       aroma: s.aroma,
@@ -60,6 +64,7 @@ export async function getCatalog(tenantId: string): Promise<CatalogItem[]> {
       images: s.images ?? [],
     };
   });
-  // Primero las que hay para reservar, después las sin stock (alfabético dentro de cada grupo).
-  return items.sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name, 'es'));
+  // Como en la tablet: solo lo que se puede reservar (vuelve solo al cargar
+  // stock), en orden alfabético.
+  return items.filter((i) => i.available).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }

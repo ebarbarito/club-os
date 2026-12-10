@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { money } from '@/lib/format';
 import { createReservation } from '@/lib/public/actions';
 import { useStore } from './store';
-import { PASO_GRAMOS, TOPE_GRAMOS_PEDIDO, VIGENCIA_RESERVA_HORAS } from '@/lib/pedidos/reglas';
+import { importeLinea, PASO_GRAMOS, TOPE_GRAMOS_PEDIDO, unidadPrecio, VIGENCIA_RESERVA_HORAS } from '@/lib/pedidos/reglas';
 
 export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { cart, removeFromCart, setGrams, clearCart, member } = useStore();
@@ -13,8 +13,9 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  const total = cart.reduce((s, l) => s + l.grams * l.pricePerGram, 0);
-  const gramosTotales = cart.reduce((s, l) => s + l.grams, 0);
+  const esGen = (l: { esGenetica?: boolean }) => l.esGenetica !== false;
+  const total = cart.reduce((s, l) => s + importeLinea(l.pricePerGram, l.grams, esGen(l)), 0);
+  const gramosTotales = cart.reduce((s, l) => s + (esGen(l) ? l.grams : 0), 0);
   const pasaTope = gramosTotales > TOPE_GRAMOS_PEDIDO;
   const canConfirm = member?.status === 'valid' && cart.length > 0 && !pasaTope;
 
@@ -80,30 +81,38 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
               <p className="text-text-mute text-sm">Tu carrito está vacío.</p>
             ) : (
               <div className="space-y-3 mb-4">
-                {cart.map((l) => (
+                {cart.map((l) => {
+                  const gen = esGen(l);
+                  const paso = gen ? PASO_GRAMOS : 1;
+                  const unidad = gen ? 'g' : 'u.';
+                  const sinLugar =
+                    (gen && gramosTotales + paso > TOPE_GRAMOS_PEDIDO) || (l.max != null && l.grams + paso > l.max);
+                  return (
                   <div key={l.strainId} className="flex items-center gap-2 border-b border-line pb-3">
                     <div className="flex-1">
                       <p className="font-medium text-text text-sm">{l.name}</p>
-                      <p className="text-text-mute text-xs">{money(l.pricePerGram)}/g</p>
+                      <p className="text-text-mute text-xs">
+                        {money(l.pricePerGram)} {unidadPrecio(gen)} · {money(importeLinea(l.pricePerGram, l.grams, gen))}
+                      </p>
                     </div>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() =>
-                          l.grams - PASO_GRAMOS <= 0 ? removeFromCart(l.strainId) : setGrams(l.strainId, l.grams - PASO_GRAMOS)
-                        }
+                        onClick={() => (l.grams - paso <= 0 ? removeFromCart(l.strainId) : setGrams(l.strainId, l.grams - paso))}
                         className="h-8 w-8 rounded-lg border border-line-2 font-bold"
-                        aria-label={`Restar ${PASO_GRAMOS} g`}
+                        aria-label={`Restar ${paso} ${unidad}`}
                       >
                         −
                       </button>
-                      <span className="w-12 text-center text-sm font-semibold tabular-nums">{l.grams} g</span>
+                      <span className="w-12 text-center text-sm font-semibold tabular-nums">
+                        {l.grams} {unidad}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setGrams(l.strainId, l.grams + PASO_GRAMOS)}
-                        disabled={gramosTotales + PASO_GRAMOS > TOPE_GRAMOS_PEDIDO}
+                        onClick={() => setGrams(l.strainId, l.grams + paso)}
+                        disabled={sinLugar}
                         className="h-8 w-8 rounded-lg border border-accent font-bold text-accent disabled:opacity-40"
-                        aria-label={`Sumar ${PASO_GRAMOS} g`}
+                        aria-label={`Sumar ${paso} ${unidad}`}
                       >
                         +
                       </button>
@@ -112,7 +121,8 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
                       Quitar
                     </button>
                   </div>
-                ))}
+                  );
+                })}
                 <div className="flex justify-between font-semibold text-text">
                   <span>Total</span>
                   <span>{money(total)}</span>

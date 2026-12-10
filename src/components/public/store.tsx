@@ -6,7 +6,17 @@ import { checkMemberStatus } from '@/lib/public/actions';
 const CART_KEY = 'club_os_cart_v1';
 const MEMBER_KEY = 'club_os_member_v1';
 
-export type CartLine = { strainId: string; name: string; pricePerGram: number; grams: number };
+// grams = gramos en genéticas, unidades en accesorios. pricePerGram = precio
+// de 5 g (genéticas) o por unidad (accesorios). esGenetica falta en carritos
+// guardados antes de sumar accesorios: se toma como genética.
+export type CartLine = {
+  strainId: string;
+  name: string;
+  pricePerGram: number;
+  grams: number;
+  esGenetica?: boolean;
+  max?: number;
+};
 
 type MemberState = { id: string; status: 'preinscripto' | 'pending' | 'valid' | 'rejected'; name: string } | null;
 

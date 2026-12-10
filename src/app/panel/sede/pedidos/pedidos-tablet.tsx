@@ -5,7 +5,7 @@ import { useAtras, useGuardiaSalida } from '../use-atras';
 import { ImageCarousel } from '@/components/public/image-carousel';
 import { FichaIlustrativa } from '@/components/ficha-ilustrativa';
 import { FotoEnPreparacion } from '@/components/foto-en-preparacion';
-import { PASO_GRAMOS, TOPE_GRAMOS_PEDIDO, VIGENCIA_RESERVA_HORAS } from '@/lib/pedidos/reglas';
+import { importeLinea, PASO_GRAMOS, TOPE_GRAMOS_PEDIDO, unidadPrecio, VIGENCIA_RESERVA_HORAS } from '@/lib/pedidos/reglas';
 import { confirmarPedido, crearClaveTablet, identificarSocio, pedirClaveTablet } from './actions';
 
 export type ArticuloCatalogo = {
@@ -185,7 +185,7 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
     const art = porId.get(id);
     if (art && c > 0) lineas.push({ art, cantidad: c });
   }
-  const total = lineas.reduce((acc, l) => acc + l.art.precio * l.cantidad, 0);
+  const total = lineas.reduce((acc, l) => acc + importeLinea(l.art.precio, l.cantidad, l.art.esGenetica), 0);
   const cantidadArticulos = lineas.length;
   // Primero lo disponible, después lo sin stock (alfabético dentro de cada grupo).
   // Buscador por nombre (sin importar mayúsculas ni acentos).
@@ -396,7 +396,7 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
             <div key={art.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
               <div className="min-w-40 flex-1">
                 <p className="text-lg font-bold text-text">{art.nombre}</p>
-                <p className="text-text-soft">{pesos(art.precio * cantidad)}</p>
+                <p className="text-text-soft">{pesos(importeLinea(art.precio, cantidad, art.esGenetica))}</p>
               </div>
               {/* Cambiar la cantidad acá mismo, con las mismas reglas del catálogo. */}
               <div className="flex items-center gap-2">
@@ -570,8 +570,7 @@ export function PedidosTablet({ catalogo }: { catalogo: ArticuloCatalogo[] }) {
                 <p className="text-lg font-bold text-text leading-tight">{a.nombre}</p>
                 <p className="text-text-soft text-sm">
                   {a.tipo && a.esGenetica ? `${a.tipo} · ` : ''}
-                  {pesos(a.precio)}
-                  {a.esGenetica ? ' / g' : ''}
+                  {pesos(a.precio)} {unidadPrecio(a.esGenetica)}
                 </p>
                 {!a.disponible ? (
                   <p className="mt-auto pt-3 font-semibold text-text-mute">Sin stock</p>
@@ -716,7 +715,9 @@ function ListaAccesorios({
                 </span>
                 <span className="min-w-0">
                   <span className="block text-lg font-bold leading-tight text-text">{a.nombre}</span>
-                  <span className="block text-text-soft">{pesos(a.precio)}</span>
+                  <span className="block text-text-soft">
+                    {pesos(a.precio)} {unidadPrecio(false)}
+                  </span>
                   <span className="block text-xs font-semibold text-accent">{desplegado ? 'Ocultar foto ▲' : 'Ver foto ▼'}</span>
                 </span>
               </button>

@@ -7,6 +7,17 @@ export const TOPE_GRAMOS_PEDIDO = 40;
 export const PASO_GRAMOS = 5;
 // Del stock (dispensa + general) se ofrece el 70%; el 30% queda de respaldo.
 export const PORCION_OFRECIDA = 0.7;
+// Precio de las genéticas: en el catálogo se carga el precio de 5 g (la
+// "unidad" de dispensa). El importe es precio × gramos / 5. Los accesorios
+// van por unidad.
+export const GRAMOS_POR_PRECIO = 5;
+export function importeLinea(precio: number, cantidad: number, esGenetica: boolean): number {
+  return esGenetica ? (precio * cantidad) / GRAMOS_POR_PRECIO : precio * cantidad;
+}
+export function unidadPrecio(esGenetica: boolean): string {
+  return esGenetica ? `cada ${GRAMOS_POR_PRECIO} g` : 'c/u';
+}
+
 // Con menos de 20 g en total, la genética figura sin stock.
 export const STOCK_MINIMO_GRAMOS = 20;
 // Las reservas valen 24 horas; después se cancelan solas (salvo las que ya
