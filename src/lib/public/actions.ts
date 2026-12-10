@@ -433,7 +433,7 @@ export async function createReservation(formData: FormData) {
     return { error: 'Necesitás ser socio validado para confirmar una reserva' };
   }
 
-  // Disponibilidad: 70% de dispensa + general (mínimo 30 g), menos lo ya
+  // Disponibilidad: 70% de dispensa + general (mínimo 20 g), menos lo ya
   // pedido; tope de 40 g por reserva y de a 5 g. No revela cuánto hay.
   const problema = problemaDelPedido(
     items.map((it) => ({ strainId: it.strainId, cantidad: Number(it.grams) })),

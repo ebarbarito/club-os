@@ -41,7 +41,7 @@ export async function getCatalog(tenantId: string): Promise<CatalogItem[]> {
     .order('name');
 
   const items: CatalogItem[] = (data ?? []).map((s) => {
-    // Disponible = 70% de dispensa + general (mínimo 30 g), menos lo ya pedido.
+    // Disponible = 70% de dispensa + general (mínimo 20 g), menos lo ya pedido.
     const tope = topes.get(s.id)?.tope ?? 0;
     return {
       id: s.id,

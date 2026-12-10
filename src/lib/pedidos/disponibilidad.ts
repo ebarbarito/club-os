@@ -7,7 +7,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 const ESTADOS_ABIERTOS = ['reservado', 'preparacion', 'listo', 'enviando'];
 
 // Tope por artículo del club: genéticas = 70% de (dispensa + general) menos
-// lo ya pedido, 0 si hay menos de 30 g; accesorios = stock de dispensa menos
+// lo ya pedido, 0 si hay menos de 20 g; accesorios = stock de dispensa menos
 // lo ya pedido. Solo servidor.
 export async function topesDelClub(admin: Admin, tenantId: string): Promise<Map<string, Tope>> {
   await vencerReservas(admin);

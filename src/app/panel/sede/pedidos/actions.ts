@@ -93,7 +93,7 @@ export async function confirmarPedido(
   const { data: member } = await admin.from('members').select('status').eq('id', memberId).eq('tenant_id', tenantId).maybeSingle();
   if (!member || member.status !== 'valid') return { error: 'Solo los socios validados pueden hacer pedidos' };
 
-  // Disponibilidad (70% de dispensa + general, mínimo 30 g, tope 40 g, de a 5 g).
+  // Disponibilidad (70% de dispensa + general, mínimo 20 g, tope 40 g, de a 5 g).
   const problema = problemaDelPedido(
     limpios.map((i) => ({ strainId: i.strainId, cantidad: Number(i.cantidad) })),
     await topesDelClub(admin, tenantId),

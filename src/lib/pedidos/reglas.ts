@@ -7,8 +7,8 @@ export const TOPE_GRAMOS_PEDIDO = 40;
 export const PASO_GRAMOS = 5;
 // Del stock (dispensa + general) se ofrece el 70%; el 30% queda de respaldo.
 export const PORCION_OFRECIDA = 0.7;
-// Con menos de 30 g en total, la genética figura sin stock.
-export const STOCK_MINIMO_GRAMOS = 30;
+// Con menos de 20 g en total, la genética figura sin stock.
+export const STOCK_MINIMO_GRAMOS = 20;
 // Las reservas valen 24 horas; después se cancelan solas (salvo las que ya
 // salieron con envío) y lo pedido vuelve a estar disponible.
 export const VIGENCIA_RESERVA_HORAS = 24;
