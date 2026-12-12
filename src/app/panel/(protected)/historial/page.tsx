@@ -5,6 +5,7 @@ import { getSessionProfile } from '@/lib/auth/get-session-profile';
 import { ROLES } from '@/lib/roles';
 import { money, fmtDate } from '@/lib/format';
 import { ConfigTabs } from '@/components/config-tabs';
+import { BotonImprimir, EncabezadoImpresion } from '@/components/boton-imprimir';
 
 function one<T>(v: T | T[] | null): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : v;
@@ -34,6 +35,20 @@ type PagoRow = {
   amount: number;
   tipo: 'ingreso' | 'egreso';
 };
+
+function rangoFechas(from?: string, to?: string): string | null {
+  const f = (d: string) => d.split('-').reverse().join('/');
+  if (from && to) return `Del ${f(from)} al ${f(to)}`;
+  if (from) return `Desde el ${f(from)}`;
+  if (to) return `Hasta el ${f(to)}`;
+  return null;
+}
+
+function nombreSocio(members: { id: string; name: string; member_number: number | null }[], id?: string): string | null {
+  if (!id) return null;
+  const m = members.find((x) => x.id === id);
+  return m ? `Socio: ${m.member_number != null ? `N° ${m.member_number} — ` : ''}${m.name}` : null;
+}
 
 type SearchParams = { tab?: string; member?: string; from?: string; to?: string; account?: string; strain?: string; tipo?: string };
 
@@ -228,9 +243,20 @@ async function ArticuloTab({
         <Link href="/panel/historial" className="text-text-mute text-sm hover:text-text px-1 py-2">
           Limpiar
         </Link>
+        <BotonImprimir className="ml-auto" />
       </form>
 
-      <div className="rounded-xl border border-line bg-surface overflow-x-auto">
+      <div className="print-area">
+      <EncabezadoImpresion
+        titulo="Historial — Por artículo"
+        detalle={[
+          nombreSocio(members, member),
+          rangoFechas(from, to),
+          account ? `Forma de pago: ${accounts.find((a) => a.id === account)?.name ?? ''}` : null,
+          strain ? `Artículo: ${(strains ?? []).find((x) => x.id === strain)?.name ?? ''}` : null,
+        ].filter((x): x is string => !!x)}
+      />
+      <div className="rounded-xl border border-line bg-surface overflow-x-auto print:overflow-visible print:rounded-none print:border-0 print:text-xs">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-text-soft text-left">
             <tr>
@@ -275,6 +301,7 @@ async function ArticuloTab({
             <span>{money(totalImporte)}</span>
           </div>
         )}
+      </div>
       </div>
     </div>
   );
@@ -449,9 +476,20 @@ async function PagoTab({
         <Link href="/panel/historial?tab=pago" className="text-text-mute text-sm hover:text-text px-1 py-2">
           Limpiar
         </Link>
+        <BotonImprimir className="ml-auto" />
       </form>
 
-      <div className="rounded-xl border border-line bg-surface overflow-x-auto">
+      <div className="print-area">
+      <EncabezadoImpresion
+        titulo="Historial — Por forma de pago"
+        detalle={[
+          tipo === 'ingreso' ? 'Solo ingresos' : tipo === 'egreso' ? 'Solo egresos' : null,
+          nombreSocio(members, member),
+          rangoFechas(from, to),
+          account ? `Forma de pago: ${accounts.find((a) => a.id === account)?.name ?? ''}` : null,
+        ].filter((x): x is string => !!x)}
+      />
+      <div className="rounded-xl border border-line bg-surface overflow-x-auto print:overflow-visible print:rounded-none print:border-0 print:text-xs">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-text-soft text-left">
             <tr>
@@ -512,6 +550,7 @@ async function PagoTab({
             </span>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

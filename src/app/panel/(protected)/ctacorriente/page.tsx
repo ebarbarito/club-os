@@ -8,6 +8,7 @@ import { ComprobantesTable } from './comprobantes-table';
 import { HistorialPagos } from './historial-pagos';
 import type { HistorialEntry } from './historial-pagos';
 import { CuotasPendientesPanel } from './cuotas-pendientes-panel';
+import { BotonImprimir, EncabezadoImpresion } from '@/components/boton-imprimir';
 import type { PendingCuotaCargo } from './cuotas-pendientes-panel';
 import type { PaymentAccount } from '@/components/payment-split';
 
@@ -205,7 +206,17 @@ export default async function CtaCorrientePage({
       </div>
 
       {activeTab === 'resumen' && (
-        <div className="rounded-xl border border-line bg-surface overflow-hidden">
+        <div className="mb-3 flex justify-end">
+          <BotonImprimir label="Imprimir resumen" />
+        </div>
+      )}
+      {activeTab === 'resumen' && (
+        <div className="print-area">
+        <EncabezadoImpresion
+          titulo="Resumen de saldos — deudores y a favor"
+          detalle={[`${debtors.length} deudor(es) · total ${money(totalGeneral)}`, creditors.length ? `${creditors.length} con saldo a favor · ${money(totalAFavor)}` : ''].filter(Boolean)}
+        />
+        <div className="rounded-xl border border-line bg-surface overflow-hidden print:rounded-none print:border-0 print:text-xs">
           <div className="bg-surface-2 text-text-soft text-xs font-medium px-4 py-2.5 flex justify-between">
             <span>Socio</span>
             <span>Adeudado</span>
@@ -250,6 +261,7 @@ export default async function CtaCorrientePage({
               </span>
             </div>
           )}
+        </div>
         </div>
       )}
 
