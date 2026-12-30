@@ -52,9 +52,12 @@ export default async function StockPage({
   const hideZero = zeros !== '1';
 
   const supabase = await createClient();
-  const [{ data: dispensaRows }, { data: generalRows }] = await Promise.all([
+  const [{ data: dispensaRows }, { data: generalRows }, { data: catalogoRows }] = await Promise.all([
     supabase.from('stock').select('strain_id, grams, strain:strains(id, code, name, type, item_type)'),
     supabase.from('stock_general').select('strain_id, grams, strain:strains(id, code, name, type, item_type)'),
+    // Todo lo activo del catálogo, aunque todavía no tenga fila de stock
+    // (así se le puede cargar stock desde acá).
+    supabase.from('strains').select('id, code, name, type, item_type').eq('status', 'activa'),
   ]);
 
   type StrainInfo = { id: string; code: string | null; name: string; type: string | null; item_type: string };
@@ -71,6 +74,9 @@ export default async function StockPage({
   for (const r of generalRows ?? []) {
     const s = oneStrain(r.strain as StrainInfo | StrainInfo[] | null);
     if (s) strainMap.set(r.strain_id, s);
+  }
+  for (const s of (catalogoRows ?? []) as StrainInfo[]) {
+    if (!strainMap.has(s.id)) strainMap.set(s.id, s);
   }
 
   // Genéticas primero (orden alfabético), después el resto de los artículos
