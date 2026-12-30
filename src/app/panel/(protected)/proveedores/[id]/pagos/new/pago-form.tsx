@@ -69,7 +69,12 @@ export function PagoForm({
 
   const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
   const [notas, setNotas] = useState('');
-  const [impactaCaja, setImpactaCaja] = useState(false);
+  // De qué caja sale el pago: hay que elegirlo siempre que haya un pago.
+  const [caja, setCaja] = useState<'diaria' | 'general' | ''>('');
+  // Pago de facturas en dólares: cuenta en USD y cotización (para el valor en pesos).
+  const cuentasUSD = accounts.filter((a) => a.currency !== 'ARS');
+  const [usdCuentaId, setUsdCuentaId] = useState(cuentasUSD[0]?.id ?? '');
+  const [usdCotizacion, setUsdCotizacion] = useState(String(cuentasUSD[0]?.exchange_rate || 1));
 
   // Facturas seleccionadas — iniciadas con todas chequeadas
   const [selFacturas, setSelFacturas] = useState<Record<string, Seleccion>>(() =>
@@ -207,22 +212,46 @@ export function PagoForm({
       }
     }
 
+    const hayPago = totalEfectivo > 0 || totalFacturasUSD > 0;
+    if (totalFacturasUSD > 0) {
+      if (!usdCuentaId) {
+        setError('Elegí de qué cuenta en dólares sale el pago');
+        return;
+      }
+      if (!(Number(usdCotizacion) > 0)) {
+        setError('Cargá la cotización del dólar');
+        return;
+      }
+    }
+    if (hayPago && !caja) {
+      setError('Elegí de qué caja sale el pago: caja diaria o caja general');
+      return;
+    }
+
+    const pagosARS =
+      totalEfectivo > 0
+        ? payments
+            .filter((p: PaymentLine) => p.accountId && Number(p.amount) > 0)
+            .map((p: PaymentLine) => ({
+              account_id: p.accountId,
+              amount: (Number(p.amount) || 0) * (Number(p.exchangeRate) || 1),
+              exchange_rate: Number(p.exchangeRate) || 1,
+            }))
+        : [];
+    // Dólares: amount va en pesos (USD × cotización); en caja descuenta los USD.
+    const pagosUSD =
+      totalFacturasUSD > 0
+        ? [{ account_id: usdCuentaId, amount: totalFacturasUSD * Number(usdCotizacion), exchange_rate: Number(usdCotizacion) }]
+        : [];
+
     startTransition(async () => {
       const res = await createPagoComprobante(proveedorId, {
         fecha,
         total: totalEfectivo,   // solo el efectivo real
         notas,
-        impacta_caja: impactaCaja && totalEfectivo > 0,
+        impacta_caja: caja === 'diaria',
         items: [...facturaItems, ...ncItems],
-        payments: totalEfectivo > 0
-          ? payments
-              .filter((p: PaymentLine) => p.accountId && Number(p.amount) > 0)
-              .map((p: PaymentLine) => ({
-                account_id: p.accountId,
-                amount: (Number(p.amount) || 0) * (Number(p.exchangeRate) || 1),
-                exchange_rate: Number(p.exchangeRate) || 1,
-              }))
-          : [],
+        payments: [...pagosARS, ...pagosUSD],
       });
 
       if (res?.error) { setError(res.error); return; }
@@ -470,20 +499,83 @@ export function PagoForm({
         </div>
       )}
 
-      {/* Impacta caja — solo si hay efectivo */}
-      {totalEfectivo > 0 && (
-        <label className="flex items-center gap-3 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={impactaCaja}
-            onChange={(e) => setImpactaCaja(e.target.checked)}
-            className="w-4 h-4 cursor-pointer accent-accent"
-          />
-          <span className="text-sm text-text">
-            Impactar en caja diaria{' '}
-            <span className="text-text-mute text-xs">(registra el egreso en el turno de caja abierto)</span>
-          </span>
-        </label>
+      {/* Pago en dólares (facturas en USD) */}
+      {totalFacturasUSD > 0 && (
+        <div className="rounded-xl border border-line-2 bg-surface p-4 space-y-3">
+          <p className="text-xs font-semibold text-text-soft uppercase tracking-wide">Pago en dólares</p>
+          {cuentasUSD.length === 0 ? (
+            <p className="text-sm text-red">No hay ninguna cuenta en dólares activa (Configuración → Cuentas).</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className={labelCls}>Sale de la cuenta</label>
+                <select
+                  value={usdCuentaId}
+                  onChange={(e) => {
+                    setUsdCuentaId(e.target.value);
+                    const cta = cuentasUSD.find((a) => a.id === e.target.value);
+                    if (cta) setUsdCotizacion(String(cta.exchange_rate || 1));
+                  }}
+                  className={inputCls}
+                >
+                  {cuentasUSD.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Monto (USD)</label>
+                <p className="rounded-lg border border-line-2 bg-surface-2 px-3 py-2 text-sm font-semibold tabular-nums">
+                  {fmtUSD(totalFacturasUSD)}
+                </p>
+              </div>
+              <div>
+                <label className={labelCls}>Cotización (para el valor en pesos)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={usdCotizacion}
+                  onChange={(e) => setUsdCotizacion(e.target.value)}
+                  className={inputCls}
+                />
+                <p className="text-text-mute text-xs mt-1">≈ {money(totalFacturasUSD * (Number(usdCotizacion) || 0))}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* De qué caja sale el pago */}
+      {(totalEfectivo > 0 || totalFacturasUSD > 0) && (
+        <div className="rounded-xl border border-line-2 bg-surface p-4">
+          <p className="mb-2 text-xs font-semibold text-text-soft uppercase tracking-wide">¿De qué caja sale el pago?</p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { v: 'diaria', t: 'Caja diaria', d: 'Descuenta del turno abierto del día' },
+                { v: 'general', t: 'Caja general', d: 'Descuenta de la caja general' },
+              ] as const
+            ).map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                onClick={() => setCaja(o.v)}
+                className={`flex-1 min-w-48 rounded-lg border-2 px-4 py-2.5 text-left ${
+                  caja === o.v ? 'border-accent bg-accent/5' : 'border-line-2 hover:border-accent/50'
+                }`}
+              >
+                <span className="block text-sm font-semibold text-text">
+                  {caja === o.v ? '● ' : '○ '}
+                  {o.t}
+                </span>
+                <span className="block text-xs text-text-mute">{o.d}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Notas */}
