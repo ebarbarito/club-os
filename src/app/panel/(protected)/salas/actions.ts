@@ -217,6 +217,7 @@ export async function editarLote(
     floraInicio: string | null;
     diasFlora: number;
     secadoInicio: string | null;
+    curadoInicio: string | null;
     notas: string;
   },
 ): Promise<Res> {
@@ -233,6 +234,7 @@ export async function editarLote(
       flora_inicio: datos.floraInicio || null,
       dias_flora: datos.diasFlora > 0 ? datos.diasFlora : DIAS_FLORA_DEFAULT,
       secado_inicio: datos.secadoInicio || null,
+      curado_inicio: datos.curadoInicio || null,
       notas: datos.notas.trim() || null,
     })
     .eq('id', loteId);
@@ -272,11 +274,23 @@ export async function registrarManicura(datos: {
   return {};
 }
 
-export async function terminarSecado(loteId: string): Promise<Res> {
+// Del secado a curado: el lote pasa entero, de una sola vez.
+export async function pasarACurado(loteId: string, salaCurado: string): Promise<Res> {
+  const p = await perfil(false);
+  if ('error' in p) return { error: p.error };
+  if (!salaCurado) return { error: 'Elegí la sala de curado' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('lote_a_curado', { p_lote_id: loteId, p_sala_curado: salaCurado });
+  if (error) return { error: error.message };
+  refrescar(loteId);
+  return {};
+}
+
+export async function terminarCurado(loteId: string): Promise<Res> {
   const p = await perfil(false);
   if ('error' in p) return { error: p.error };
   const supabase = await createClient();
-  const { error } = await supabase.rpc('lote_terminar_secado', { p_lote_id: loteId });
+  const { error } = await supabase.rpc('lote_terminar_curado', { p_lote_id: loteId });
   if (error) return { error: error.message };
   refrescar(loteId);
   return {};

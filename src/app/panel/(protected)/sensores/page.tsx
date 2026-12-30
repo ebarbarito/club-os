@@ -20,15 +20,16 @@ export default async function SensoresPage({
       )
       .not('sensor_id', 'is', null)
       .order('name'),
-    supabase.from('lotes').select('sala_id, estado, flora_inicio, secado_inicio').neq('estado', 'cerrado'),
+    supabase.from('lotes').select('sala_id, estado, flora_inicio, secado_inicio, curado_inicio').neq('estado', 'cerrado'),
   ]);
 
-  // Día de la etapa calculado: flora y secado por el lote que está en la
+  // Día de la etapa calculado: flora, secado y curado por el lote que está en la
   // sala; madres y vege por las plantas que llevan más días.
   function diaSala(s: { id: string; tipo: string; sala_strains: { ingreso_at: string }[] | null }) {
     const lote = (lotes ?? []).find((l: { sala_id: string }) => l.sala_id === s.id);
     if (s.tipo === 'flora') return lote ? diaDeEtapa(lote.flora_inicio) : 0;
     if (s.tipo === 'secado') return lote ? diaDeEtapa(lote.secado_inicio) : 0;
+    if (s.tipo === 'curado') return lote ? diaDeEtapa(lote.curado_inicio) : 0;
     return Math.max(0, ...(s.sala_strains ?? []).map((ss) => diaDeEtapa(ss.ingreso_at)));
   }
 

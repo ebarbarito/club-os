@@ -16,6 +16,7 @@ const TIPO_MOV: Record<string, string> = {
   proceso: 'Proceso',
   descarte: 'Descarte',
   cosecha: 'Cosecha',
+  curado: 'A curado',
   stock: 'A stock',
   ajuste: 'Ajuste',
 };
@@ -104,7 +105,10 @@ export default async function LotePage({ params }: { params: Promise<{ id: strin
   const enFlora = Boolean(lote.flora_inicio);
   const diasFlora = !enFlora ? 0 : finFlora ? diasEntre(lote.flora_inicio, finFlora) : diaDeEtapa(lote.flora_inicio);
   const conSecado = Boolean(lote.secado_inicio);
-  const diasSecado = lote.secado_inicio ? (cierre ? diasEntre(lote.secado_inicio, cierre) : diaDeEtapa(lote.secado_inicio)) : null;
+  // El secado termina al pasar a curado (o al cerrar, en lotes de antes de curado).
+  const finSecado: string | null = lote.curado_inicio ?? cierre;
+  const diasSecado = lote.secado_inicio ? (finSecado ? diasEntre(lote.secado_inicio, finSecado) : diaDeEtapa(lote.secado_inicio)) : null;
+  const diasCurado = lote.curado_inicio ? (cierre ? diasEntre(lote.curado_inicio, cierre) : diaDeEtapa(lote.curado_inicio)) : null;
 
   const e = ESTADO_LOTE[lote.estado] ?? ESTADO_LOTE.cerrado;
   const nombre = nombreLote(lote.codigo ?? `${lote.numero}`, lote.sala_flora_id ? salaNombre.get(lote.sala_flora_id) : null);
@@ -125,7 +129,7 @@ export default async function LotePage({ params }: { params: Promise<{ id: strin
       {lote.notas && <p className="text-text-soft text-sm mb-4 whitespace-pre-wrap">{lote.notas}</p>}
 
       {/* Recorrido */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         <div className="rounded-xl border border-line bg-surface p-4">
           <p className="text-xs font-semibold uppercase text-purple">Flora</p>
           {enFlora ? (
@@ -145,19 +149,35 @@ export default async function LotePage({ params }: { params: Promise<{ id: strin
           )}
         </div>
         <div className={`rounded-xl border p-4 ${lote.secado_inicio ? 'border-line bg-surface' : 'border-dashed border-line-2'}`}>
-          <p className="text-xs font-semibold uppercase text-amber-tx">Secado y manicura</p>
+          <p className="text-xs font-semibold uppercase text-amber-tx">Secado</p>
           {lote.secado_inicio ? (
             <>
               <p className="font-display font-bold text-text">
                 {lote.estado === 'secado' ? nombreSala(lote.sala_id) : 'Secado'}
               </p>
               <p className="text-sm text-text-soft">
-                {fmtFecha(lote.secado_inicio)} → {cierre ? fmtFecha(cierre) : 'hoy'}
+                {fmtFecha(lote.secado_inicio)} → {finSecado ? fmtFecha(finSecado) : 'hoy'}
               </p>
               <p className="text-sm text-text">{lote.estado === 'secado' ? `Día ${diasSecado}` : `${diasSecado} días`}</p>
             </>
           ) : (
             <p className="text-sm text-text-mute">{cierre ? 'No pasó por secado' : 'Pendiente'}</p>
+          )}
+        </div>
+        <div className={`rounded-xl border p-4 ${lote.curado_inicio ? 'border-line bg-surface' : 'border-dashed border-line-2'}`}>
+          <p className="text-xs font-semibold uppercase text-amber-tx">Curado y manicura</p>
+          {lote.curado_inicio ? (
+            <>
+              <p className="font-display font-bold text-text">
+                {lote.estado === 'curado' ? nombreSala(lote.sala_id) : 'Curado'}
+              </p>
+              <p className="text-sm text-text-soft">
+                {fmtFecha(lote.curado_inicio)} → {cierre ? fmtFecha(cierre) : 'hoy'}
+              </p>
+              <p className="text-sm text-text">{lote.estado === 'curado' ? `Día ${diasCurado}` : `${diasCurado} días`}</p>
+            </>
+          ) : (
+            <p className="text-sm text-text-mute">{cierre ? 'No pasó por curado' : 'Pendiente'}</p>
           )}
         </div>
         <div className={`rounded-xl border p-4 ${cierre && conSecado ? 'border-line bg-surface' : 'border-dashed border-line-2'}`}>
@@ -338,7 +358,7 @@ export default async function LotePage({ params }: { params: Promise<{ id: strin
                       <td className="px-3 py-2 text-right">{m.peso_trim ? fmtGramos(Number(m.peso_trim)) : '—'}</td>
                       <td className="px-3 py-2 text-text-soft">{m.operario ?? '—'}</td>
                       <td className="px-3 py-2 text-right">
-                        {lote.estado === 'secado' && !m.anulada_at && (
+                        {(lote.estado === 'secado' || lote.estado === 'curado') && !m.anulada_at && (
                           <ModalTrigger
                             label="Anular"
                             className="rounded-lg border border-line-2 text-xs font-semibold px-2.5 py-1 hover:border-red hover:text-red"

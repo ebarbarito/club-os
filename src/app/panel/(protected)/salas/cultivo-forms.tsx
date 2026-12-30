@@ -13,10 +13,11 @@ import {
   editarLote,
   enviarLoteAStock,
   moverPlantas,
+  pasarACurado,
   procesoDesdeStock,
   registrarManicura,
   terminarProceso,
-  terminarSecado,
+  terminarCurado,
 } from './actions';
 
 const inputCls = 'w-full rounded-lg border border-line-2 px-3 py-2 text-sm outline-none focus:border-accent';
@@ -376,7 +377,7 @@ export function CosecharForm({
     for (const l of lineas) {
       if (aSecado(l) < 0) return setError(`${l.strainName} tiene ${l.plants} plantas: revisá lo derivado.`);
     }
-    if (tot.secado > 0 && !sala) return setError('Creá una sala de tipo "Secado y manicura" para poder cosechar.');
+    if (tot.secado > 0 && !sala) return setError('Creá una sala de tipo "Secado" para poder cosechar.');
     enviar(() =>
       cosecharLote(
         loteId,
@@ -777,6 +778,7 @@ export function EditarLoteForm({
     floraInicio: string | null;
     diasFlora: number;
     secadoInicio: string | null;
+    curadoInicio: string | null;
     notas: string | null;
     estado: string;
   };
@@ -789,6 +791,7 @@ export function EditarLoteForm({
   const [floraInicio, setFloraInicio] = useState(lote.floraInicio ?? '');
   const [diasFlora, setDiasFlora] = useState(String(lote.diasFlora));
   const [secadoInicio, setSecadoInicio] = useState(lote.secadoInicio ?? '');
+  const [curadoInicio, setCuradoInicio] = useState(lote.curadoInicio ?? '');
   const [notas, setNotas] = useState(lote.notas ?? '');
   const antesDeFlora = lote.estado === 'esquejes' || lote.estado === 'vege';
 
@@ -826,10 +829,16 @@ export function EditarLoteForm({
         <label className={labelCls}>Días de flora estimados</label>
         <input type="number" min="1" value={diasFlora} onChange={(e) => setDiasFlora(e.target.value)} className={inputCls} />
       </div>
-      {(lote.estado === 'secado' || lote.estado === 'cerrado') && (
+      {(lote.estado === 'secado' || lote.estado === 'curado' || lote.estado === 'cerrado') && (
         <div>
           <label className={labelCls}>Inicio de secado</label>
           <input type="date" max={hoyAR()} value={secadoInicio} onChange={(e) => setSecadoInicio(e.target.value)} className={inputCls} />
+        </div>
+      )}
+      {(lote.estado === 'curado' || (lote.estado === 'cerrado' && lote.curadoInicio)) && (
+        <div>
+          <label className={labelCls}>Inicio de curado</label>
+          <input type="date" max={hoyAR()} value={curadoInicio} onChange={(e) => setCuradoInicio(e.target.value)} className={inputCls} />
         </div>
       )}
       <div className="col-span-2">
@@ -850,6 +859,7 @@ export function EditarLoteForm({
                 floraInicio: antesDeFlora ? null : floraInicio || null,
                 diasFlora: Math.round(Number(diasFlora)),
                 secadoInicio: secadoInicio || null,
+                curadoInicio: curadoInicio || null,
                 notas,
               }),
             )
@@ -990,7 +1000,7 @@ export function CortarEsquejesForm({
   );
 }
 
-// ── Manicura diaria (lote en secado) ───────────────────────────────────────
+// ── Manicura diaria (lote en curado) ───────────────────────────────────────
 
 export type AvanceManicura = { strainId: string; strainName: string; plants: number; seco: number; trim: number; plantasHechas: number };
 
@@ -1105,7 +1115,66 @@ export function ManicuraForm({
   );
 }
 
-export function TerminarSecadoForm({
+// ── Pasar a curado: el lote sale entero del secado ─────────────────────────
+
+export function PasarACuradoForm({
+  loteId,
+  loteCodigo,
+  lineas,
+  salasCurado,
+}: {
+  loteId: string;
+  loteCodigo: string;
+  lineas: { strainId: string; strainName: string; plants: number }[];
+  salasCurado: { id: string; name: string }[];
+}) {
+  const { pending, error, enviar } = useEnvio();
+  const [sala, setSala] = useState(salasCurado[0]?.id ?? '');
+  const plantas = lineas.reduce((s, l) => s + l.plants, 0);
+
+  if (salasCurado.length === 0) {
+    return (
+      <p className="text-sm text-text-soft">
+        No hay ninguna sala de curado. Creala con <strong>+ Nueva sala</strong> eligiendo el tipo &quot;Curado y manicura&quot;.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-text-soft">
+        El lote <strong>{loteCodigo}</strong> pasa entero a curado: {lineas.length} genéticas · {plantas} plantas. Hoy es el
+        día 0 de curado. Desde ahí se carga la manicura y la flor va entrando al stock general.
+      </p>
+      {salasCurado.length > 1 && (
+        <div>
+          <label className={labelCls}>Sala de curado</label>
+          <select value={sala} onChange={(e) => setSala(e.target.value)} className={inputCls}>
+            {salasCurado.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <ul className="rounded-lg border border-line-2 divide-y divide-line text-sm max-h-60 overflow-y-auto">
+        {lineas.map((l) => (
+          <li key={l.strainId} className="flex justify-between gap-2 px-3 py-1.5">
+            <span className="truncate">{l.strainName}</span>
+            <span className="shrink-0 text-text-mute">{l.plants}</span>
+          </li>
+        ))}
+      </ul>
+      <MsgError msg={error} />
+      <button type="button" disabled={pending || !sala} onClick={() => enviar(() => pasarACurado(loteId, sala))} className={btnCls}>
+        {pending ? 'Pasando…' : `Pasar a curado${salasCurado.length === 1 ? ` (${salasCurado[0].name})` : ''}`}
+      </button>
+    </div>
+  );
+}
+
+export function TerminarCuradoForm({
   loteId,
   loteCodigo,
   avance,
@@ -1123,7 +1192,7 @@ export function TerminarSecadoForm({
   return (
     <div className="space-y-3">
       <p className="text-sm text-text-soft">
-        Se cierra el lote <strong>{loteCodigo}</strong> con lo manicurado hasta hoy y sale de la sala de secado. Lo que ya se
+        Se cierra el lote <strong>{loteCodigo}</strong> con lo manicurado hasta hoy y sale de la sala de curado. Lo que ya se
         cargó ya está en el stock general.
       </p>
       <div className="rounded-lg border border-line-2 overflow-x-auto">
@@ -1165,8 +1234,8 @@ export function TerminarSecadoForm({
         </p>
       )}
       <MsgError msg={error} />
-      <button type="button" disabled={pending || totalSeco <= 0} onClick={() => enviar(() => terminarSecado(loteId))} className={btnCls}>
-        {pending ? 'Cerrando…' : 'Terminar secado y cerrar lote'}
+      <button type="button" disabled={pending || totalSeco <= 0} onClick={() => enviar(() => terminarCurado(loteId))} className={btnCls}>
+        {pending ? 'Cerrando…' : 'Terminar curado y cerrar lote'}
       </button>
     </div>
   );

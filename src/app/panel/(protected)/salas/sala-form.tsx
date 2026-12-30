@@ -23,7 +23,7 @@ type Sala = {
   sensor_id: string | null;
 };
 
-const ORDEN_SUGERIDO: Record<string, number> = { madres: 1, vege: 2, flora: 3, secado: 5 };
+const ORDEN_SUGERIDO: Record<string, number> = { madres: 1, vege: 2, flora: 3, secado: 5, curado: 6 };
 
 // Datos fijos de la sala. Las plantas ya no se cargan acá: entran con
 // "Cargar plantas" y se mueven con "Pasar a…", así queda el recorrido.

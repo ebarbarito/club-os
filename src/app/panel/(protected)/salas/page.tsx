@@ -11,6 +11,7 @@ import {
   TIPO_COLOR,
   codigoLote,
   diaDeEtapa,
+  diasEntre,
   nombreLote,
   ESTADO_LOTE,
   fmtFecha,
@@ -31,8 +32,9 @@ import {
   EditarLoteForm,
   ManicuraForm,
   MoverForm,
+  PasarACuradoForm,
   ProcesoForm,
-  TerminarSecadoForm,
+  TerminarCuradoForm,
   type AvanceManicura,
   type DestinoSala,
 } from './cultivo-forms';
@@ -87,7 +89,7 @@ export default async function SalasPage() {
       supabase
         .from('lotes')
         .select(
-          'id, numero, codigo, estado, sala_id, sala_flora_id, sala_destino_id, corte_fecha, flora_inicio, dias_flora, secado_inicio, cerrado_at, notas',
+          'id, numero, codigo, estado, sala_id, sala_flora_id, sala_destino_id, corte_fecha, flora_inicio, dias_flora, secado_inicio, curado_inicio, cerrado_at, notas',
         )
         .order('numero', { ascending: false })
         .limit(60),
@@ -151,6 +153,7 @@ export default async function SalasPage() {
       flora_inicio: string | null;
       dias_flora: number;
       secado_inicio: string | null;
+      curado_inicio: string | null;
       cerrado_at: string | null;
       notas: string | null;
     }) => ({
@@ -165,6 +168,7 @@ export default async function SalasPage() {
       floraInicio: l.flora_inicio,
       diasFlora: l.dias_flora,
       secadoInicio: l.secado_inicio,
+      curadoInicio: l.curado_inicio,
       cerradoAt: l.cerrado_at,
       notas: l.notas,
     }),
@@ -261,7 +265,7 @@ export default async function SalasPage() {
       // Primero la sala siguiente directa (vege antes que flora).
       .sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'vege' ? -1 : 1));
 
-  // Avance de la manicura de un lote en secado, por genética.
+  // Avance de la manicura de un lote en curado, por genética.
   const manicuras: { lote_id: string; strain_id: string; peso_seco: number; peso_trim: number | null; plantas: number | null; fecha: string }[] =
     manicuraRows ?? [];
   const avanceDe = (loteId: string): AvanceManicura[] =>
@@ -278,6 +282,9 @@ export default async function SalasPage() {
     manicuras.filter((m) => m.lote_id === loteId).reduce<string | null>((max, m) => (!max || m.fecha > max ? m.fecha : max), null);
 
   const salasSecado = salas.filter((s) => s.tipo === 'secado').map((s) => ({ id: s.id, name: s.name }));
+  const salasCurado = salas.filter((s) => s.tipo === 'curado').map((s) => ({ id: s.id, name: s.name }));
+  // Secado y curado muestran sus lotes; las plantas no se cargan ni se descartan a mano.
+  const esPostCosecha = (tipo: string) => tipo === 'secado' || tipo === 'curado';
 
   return (
     <div>
@@ -285,7 +292,7 @@ export default async function SalasPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-text">Salas & Cultivo</h1>
           <p className="text-text-soft text-sm">
-            Madres y esquejes → Vege → Flora → Secado → Stock. El lote nace al cortar los esquejes.
+            Madres y esquejes → Vege → Flora → Secado → Curado → Stock. El lote nace al cortar los esquejes.
           </p>
         </div>
         {isAdmin && (
@@ -321,6 +328,15 @@ export default async function SalasPage() {
               {s.tipo === 'secado' ? (
                 <SecadoLotes
                   lotes={lotes.filter((l) => l.salaId === s.id && l.estado === 'secado')}
+                  avanceDe={avanceDe}
+                  salaFloraNombre={(id) => (id ? salaNombre.get(id) ?? '—' : '—')}
+                  nombreDe={nombreDe}
+                  salasFlora={salasFlora}
+                  salasCurado={salasCurado}
+                />
+              ) : s.tipo === 'curado' ? (
+                <CuradoLotes
+                  lotes={lotes.filter((l) => l.salaId === s.id && l.estado === 'curado')}
                   avanceDe={avanceDe}
                   ultimaManicura={ultimaManicura}
                   salaFloraNombre={(id) => (id ? salaNombre.get(id) ?? '—' : '—')}
@@ -390,7 +406,7 @@ export default async function SalasPage() {
                     />
                   </ModalTrigger>
                 )}
-                {s.tipo !== 'secado' && (
+                {!esPostCosecha(s.tipo) && (
                   <ModalTrigger
                     label={s.tipo === 'madres' ? '+ Madres' : '+ Cargar plantas'}
                     className={btnSec}
@@ -410,7 +426,7 @@ export default async function SalasPage() {
                     <EditarLoteForm lote={lote} salasFlora={salasFlora} />
                   </ModalTrigger>
                 )}
-                {s.tipo !== 'secado' && enSala.length > 0 && (
+                {!esPostCosecha(s.tipo) && enSala.length > 0 && (
                   <ModalTrigger label="Descartar" className={btnSec} title={`Descartar plantas — ${s.name}`}>
                     <DescartarForm grupos={enSala} />
                   </ModalTrigger>
@@ -431,7 +447,7 @@ export default async function SalasPage() {
           const contenido = (
             <>
               <span className="font-display font-bold text-text">Stock</span>
-              <span className="text-text-soft text-sm">Lo que sale de secado entra al stock general por genética.</span>
+              <span className="text-text-soft text-sm">Lo que se manicura en curado entra al stock general por genética.</span>
             </>
           );
           return isAdmin ? (
@@ -590,6 +606,63 @@ function ListaPlantas({
 function SecadoLotes({
   lotes,
   avanceDe,
+  salaFloraNombre,
+  nombreDe,
+  salasFlora,
+  salasCurado,
+}: {
+  lotes: LoteResumen[];
+  avanceDe: (id: string) => AvanceManicura[];
+  salaFloraNombre: (id: string | null) => string;
+  nombreDe: (l: { codigo: string; salaFloraId: string | null }) => string;
+  salasFlora: { id: string; name: string }[];
+  salasCurado: { id: string; name: string }[];
+}) {
+  if (lotes.length === 0) return <p className="text-text-mute text-sm">Sin lotes secándose.</p>;
+  return (
+    <div className="space-y-3">
+      {lotes.map((l) => {
+        const avance = avanceDe(l.id);
+        const plantas = avance.reduce((s, x) => s + x.plants, 0);
+        // Manicura cargada antes de que existiera curado: pasa con el lote.
+        const seco = avance.reduce((s, x) => s + x.seco, 0);
+        return (
+          <div key={l.id} className="rounded-lg border border-line-2 p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <Link href={`/panel/salas/lotes/${l.id}`} className="font-display font-bold text-amber-tx hover:underline">
+                {nombreDe(l)}
+              </Link>
+              <span className="font-display text-xl font-bold text-amber-tx">Día {diaDeEtapa(l.secadoInicio)}</span>
+            </div>
+            <p className="text-xs text-text-mute">
+              De {salaFloraNombre(l.salaFloraId)} · {plantas} plantas · {avance.length} genéticas
+            </p>
+            {seco > 0 && (
+              <p className="text-xs text-text-soft mt-1">Ya tiene {fmtGramos(seco)} manicurados: pasan con el lote a curado.</p>
+            )}
+            <div className="flex flex-wrap gap-2 mt-3">
+              <ModalTrigger label="Pasar a curado →" className={btnPri} title={`Pasar a curado — ${nombreDe(l)}`}>
+                <PasarACuradoForm
+                  loteId={l.id}
+                  loteCodigo={nombreDe(l)}
+                  lineas={avance.map((a) => ({ strainId: a.strainId, strainName: a.strainName, plants: a.plants }))}
+                  salasCurado={salasCurado}
+                />
+              </ModalTrigger>
+              <ModalTrigger label="Editar lote" className={btnSec} title={`Editar ${nombreDe(l)}`}>
+                <EditarLoteForm lote={l} salasFlora={salasFlora} />
+              </ModalTrigger>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CuradoLotes({
+  lotes,
+  avanceDe,
   ultimaManicura,
   salaFloraNombre,
   nombreDe,
@@ -602,7 +675,7 @@ function SecadoLotes({
   nombreDe: (l: { codigo: string; salaFloraId: string | null }) => string;
   salasFlora: { id: string; name: string }[];
 }) {
-  if (lotes.length === 0) return <p className="text-text-mute text-sm">Sin lotes secándose.</p>;
+  if (lotes.length === 0) return <p className="text-text-mute text-sm">Sin lotes en curado.</p>;
   return (
     <div className="space-y-3">
       {lotes.map((l) => {
@@ -619,10 +692,11 @@ function SecadoLotes({
               <Link href={`/panel/salas/lotes/${l.id}`} className="font-display font-bold text-amber-tx hover:underline">
                 {nombreDe(l)}
               </Link>
-              <span className="font-display text-xl font-bold text-amber-tx">Día {diaDeEtapa(l.secadoInicio)}</span>
+              <span className="font-display text-xl font-bold text-amber-tx">Día {diaDeEtapa(l.curadoInicio)}</span>
             </div>
             <p className="text-xs text-text-mute">
               De {salaFloraNombre(l.salaFloraId)} · {plantas} plantas · {avance.length} genéticas
+              {l.secadoInicio && l.curadoInicio ? ` · secado ${diasEntre(l.secadoInicio, l.curadoInicio)} días` : ''}
             </p>
             <div className="mt-2">
               <div className="flex justify-between text-xs text-text-soft mb-1">
@@ -644,8 +718,8 @@ function SecadoLotes({
               <ModalTrigger label="+ Manicura del día" className={btnPri} title={`Manicura — ${nombreDe(l)}`}>
                 <ManicuraForm loteId={l.id} loteCodigo={nombreDe(l)} avance={avance} />
               </ModalTrigger>
-              <ModalTrigger label="Terminar secado" className={btnSec} title={`Terminar secado — ${nombreDe(l)}`}>
-                <TerminarSecadoForm loteId={l.id} loteCodigo={nombreDe(l)} avance={avance} />
+              <ModalTrigger label="Terminar curado" className={btnSec} title={`Terminar curado — ${nombreDe(l)}`}>
+                <TerminarCuradoForm loteId={l.id} loteCodigo={nombreDe(l)} avance={avance} />
               </ModalTrigger>
               <ModalTrigger label="Editar lote" className={btnSec} title={`Editar ${nombreDe(l)}`}>
                 <EditarLoteForm lote={l} salasFlora={salasFlora} />

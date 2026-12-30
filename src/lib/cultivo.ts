@@ -1,16 +1,17 @@
-// Recorrido del cultivo: madres y esquejes → vege → flora → secado → stock.
+// Recorrido del cultivo: madres y esquejes → vege → flora → secado → curado → stock.
 // El lote (tanda) nace al cortar los esquejes de las madres y viaja hasta
 // stock con el mismo número (migraciones 0064 y 0070). Su código sigue la
 // planilla de trazabilidad: GL-CUL-013; al entrar a flora se muestra con la
 // sala ("GL-CUL-013 · 420").
 
-export type TipoSala = 'madres' | 'vege' | 'flora' | 'secado';
+export type TipoSala = 'madres' | 'vege' | 'flora' | 'secado' | 'curado';
 
 export const TIPOS_SALA: { value: TipoSala; label: string; etapa: 'vegetativo' | 'floracion' | 'secado' }[] = [
   { value: 'madres', label: 'Madres y esquejes', etapa: 'vegetativo' },
   { value: 'vege', label: 'Vegetativo', etapa: 'vegetativo' },
   { value: 'flora', label: 'Floración', etapa: 'floracion' },
-  { value: 'secado', label: 'Secado y manicura', etapa: 'secado' },
+  { value: 'secado', label: 'Secado', etapa: 'secado' },
+  { value: 'curado', label: 'Curado y manicura', etapa: 'secado' },
 ];
 
 export function tipoLabel(tipo: string) {
@@ -22,6 +23,7 @@ export const TIPO_COLOR: Record<string, 'green' | 'blue' | 'purple' | 'amber'> =
   vege: 'green',
   flora: 'purple',
   secado: 'amber',
+  curado: 'amber',
 };
 
 // A qué tipo de sala se pueden pasar las plantas desde cada tipo.
@@ -56,6 +58,7 @@ export const ESTADO_LOTE: Record<string, { label: string; color: 'blue' | 'green
   vege: { label: 'En vege', color: 'green' },
   flora: { label: 'En flora', color: 'purple' },
   secado: { label: 'En secado', color: 'amber' },
+  curado: { label: 'En curado', color: 'amber' },
   cerrado: { label: 'Cerrado', color: 'gray' },
 };
 
@@ -117,7 +120,7 @@ export type LoteResumen = {
   id: string;
   numero: number;
   codigo: string;
-  estado: 'esquejes' | 'vege' | 'flora' | 'secado' | 'cerrado';
+  estado: 'esquejes' | 'vege' | 'flora' | 'secado' | 'curado' | 'cerrado';
   salaId: string | null;
   salaFloraId: string | null;
   salaDestinoId: string | null;
@@ -125,6 +128,7 @@ export type LoteResumen = {
   floraInicio: string | null;
   diasFlora: number;
   secadoInicio: string | null;
+  curadoInicio: string | null;
   notas: string | null;
 };
 
